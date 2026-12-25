@@ -6,6 +6,7 @@ Run them with: python -m unittest discover .github/scripts
 import contextlib
 import io
 import json
+import pathlib
 import subprocess
 import unittest
 from unittest import mock
@@ -146,6 +147,17 @@ class FailureIssueTest(unittest.TestCase):
         github.run_ends("startup_failure")
 
         self.assertIn("may not have started", github.issues[0]["body"])
+
+    def test_the_issue_links_to_a_heading_that_exists(self):
+        top = pathlib.Path(__file__).parents[2]
+        for workflow, guide in failure_issue.GUIDES.items():
+            with self.subTest(workflow):
+                github = PretendGitHub()
+                github.run_ends("failure", workflow=workflow)
+
+                self.assertIn(f"/blob/main/{guide})", github.issues[0]["body"])
+                page, heading = guide.split("#")
+                self.assertIn("## " + heading.replace("-", " "), (top / page).read_text().lower())
 
     def test_job_names_cannot_mention_people(self):
         github = PretendGitHub()
