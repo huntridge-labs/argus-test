@@ -1,0 +1,62 @@
+name: Release check
+
+# Installs the newest Argus from PyPI every day and uses it like a new user.
+# The tests and how to add one: tests/release/README.md
+
+on:
+  schedule:
+    - cron: '23 11 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Argus version to try, like 1.17.2. Empty means the newest.'
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - 'tests/release/**'
+      - '.github/workflows/release-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  new-user:
+    name: Try the newest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+
+      - name: Install the test tools
+        run: python -m pip install --quiet --require-hashes -r tests/release/requirements.txt
+
+      # Argus itself may be minutes old. Everything it depends on must be at
+      # least a day old, so a hijacked package has time to be caught. The exact
+      # version is named, or uv could quietly pick an older Argus that fits.
+      - name: Install Argus
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          newest=$(curl --fail --silent --show-error --retry 3 https://pypi.org/pypi/argus-security/json | jq -r .info.version)
+          uv venv --quiet "$RUNNER_TEMP/argus"
+          uv pip install --quiet --python "$RUNNER_TEMP/argus" \
+            --exclude-newer '1 day' \
+            --exclude-newer-package 'argus-security=2099-01-01' \
+            "argus-security==${VERSION:-$newest}"
+          "$RUNNER_TEMP/argus/bin/argus" --version | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Use it like a new user
+        timeout-minutes: 15 # a hang has to count as a failure, not a cancelled job
+        # On PATH, because Argus looks there for the linters installed with it.
+        run: PATH="$RUNNER_TEMP/argus/bin:$PATH" pytest tests/release
