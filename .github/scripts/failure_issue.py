@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 
+ASSIGNEE = "eFAILution"  # New issues go to this GitHub login, so GitHub notifies them.
 SHOWN = 10
 FAILED = {"failure", "timed_out", "startup_failure"}
 HELP = {
@@ -58,6 +59,20 @@ def write_body(repo, workflow, run_url, date, jobs):
     return "\n".join(lines)
 
 
+def assign(repo, issue):
+    """Give the issue to ASSIGNEE. A refusal only warns, because the issue is already open."""
+    path = f"repos/{repo}/issues/{issue}/assignees"
+    try:
+        answer = json.loads(gh("api", "--method", "POST", path, "-f", f"assignees[]={ASSIGNEE}"))
+        # GitHub can answer "fine" and still leave out someone it won't assign.
+        assigned = ASSIGNEE.lower() in [person["login"].lower() for person in answer["assignees"]]
+    except subprocess.CalledProcessError as error:
+        print(error.stderr)
+        assigned = False
+    if not assigned:
+        print(f"::warning::Issue {issue} is open, but GitHub did not assign it to {ASSIGNEE}.")
+
+
 def main(env=os.environ):
     repo, workflow, run_url = env["GITHUB_REPOSITORY"], env["WORKFLOW"], env["RUN_URL"]
     issue = find_issue(repo, workflow)
@@ -75,7 +90,8 @@ def main(env=os.environ):
     if issue:
         gh("issue", "edit", issue, "--repo", repo, "--body", body)
     else:
-        gh("issue", "create", "--repo", repo, "--title", f"{workflow} is failing", "--body", body)
+        url = gh("issue", "create", "--repo", repo, "--title", f"{workflow} is failing", "--body", body)
+        assign(repo, url.strip().rsplit("/", 1)[-1])
 
 
 if __name__ == "__main__":

@@ -3,7 +3,10 @@
 Run them with: python -m unittest discover .github/scripts
 """
 
+import contextlib
+import io
 import json
+import subprocess
 import unittest
 from unittest import mock
 
@@ -13,14 +16,23 @@ REPO = "huntridge-labs/argus-test"
 
 
 class PretendGitHub:
-    def __init__(self, failed_jobs=1):
+    def __init__(self, failed_jobs=1, assigning="works"):
         self.issues = []
         self.comments = []
         self.failed_jobs = failed_jobs
+        self.assigning = assigning
+        self.log = ""
 
     def gh(self, *args):
         if args[0] == "api" and "/issues?" in args[-1]:
             return json.dumps([[i for i in self.issues if i["open"]]])
+        if args[0] == "api" and args[-1].startswith("assignees[]="):
+            if self.assigning == "fails":
+                raise subprocess.CalledProcessError(1, "gh", stderr="HTTP 403")
+            issue = self.issues[int(args[3].split("/")[-2]) - 1]
+            if self.assigning == "works":
+                issue["assignees"].append({"login": args[-1].split("=")[1]})
+            return json.dumps(issue)
         if args[0] == "api":
             jobs = [
                 {"name": f"job {n} @main", "conclusion": "failure", "html_url": f"https://example.test/{n}"}
@@ -33,9 +45,15 @@ class PretendGitHub:
         if args[1] == "create":
             number = len(self.issues) + 1
             self.issues.append(
-                {"number": number, "title": option["--title"], "body": option["--body"], "open": True}
+                {
+                    "number": number,
+                    "title": option["--title"],
+                    "body": option["--body"],
+                    "open": True,
+                    "assignees": [],
+                }
             )
-            return ""
+            return f"https://github.com/{REPO}/issues/{number}\n"
         issue = self.issues[int(args[2]) - 1]
         if args[1] == "edit":
             issue["body"] = option["--body"]
@@ -53,8 +71,10 @@ class PretendGitHub:
             "RUN_URL": f"https://example.test/run/{date}",
             "RUN_DATE": f"{date}T09:00:00Z",
         }
-        with mock.patch.object(failure_issue, "gh", self.gh):
+        log = io.StringIO()
+        with mock.patch.object(failure_issue, "gh", self.gh), contextlib.redirect_stdout(log):
             failure_issue.main(env)
+        self.log += log.getvalue()
 
     def open_titles(self):
         return [i["title"] for i in self.issues if i["open"]]
@@ -69,6 +89,24 @@ class FailureIssueTest(unittest.TestCase):
         body = github.issues[0]["body"]
         self.assertIn("31 of 32 jobs failed", body)
         self.assertIn("and 21 more", body)
+
+    def test_a_new_issue_is_assigned_once(self):
+        github = PretendGitHub()
+        github.run_ends("failure", date="2026-12-20")
+        github.run_ends("failure", date="2026-12-27")
+
+        self.assertEqual(github.issues[0]["assignees"], [{"login": failure_issue.ASSIGNEE}])
+        self.assertNotIn("::warning::", github.log)
+
+    def test_the_issue_still_opens_when_github_refuses_the_assignee(self):
+        for refusal in ("fails", "is ignored"):
+            with self.subTest(refusal):
+                github = PretendGitHub(assigning=refusal)
+                github.run_ends("failure")
+
+                self.assertEqual(github.open_titles(), ["Argus Test Suite is failing"])
+                self.assertEqual(github.issues[0]["assignees"], [])
+                self.assertIn("::warning::", github.log)
 
     def test_the_next_failure_updates_the_same_issue(self):
         github = PretendGitHub()
