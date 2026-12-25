@@ -1,0 +1,64 @@
+name: Failure issue
+
+# Opens one issue when a check below fails on main, and closes it when the check
+# passes again. To watch another workflow, add its name to the list.
+
+on:
+  # Safe here: this only ever runs code from main, never code from a pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows:
+      - Argus Test Suite
+      - Release check
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/scripts/*failure_issue.py'
+      - '.github/workflows/failure-issue.yml'
+
+permissions: {}
+
+jobs:
+  issue:
+    name: Open or close the issue
+    # Runs someone started by hand don't count. They may test only one part.
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && contains(fromJSON('["schedule", "push"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # to list the failed jobs
+      issues: write
+    # One at a time per check, so two runs can't both open an issue.
+    concurrency:
+      group: failure-issue-${{ github.event.workflow_run.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: python3 .github/scripts/failure_issue.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_DATE: ${{ github.event.workflow_run.created_at }}
+
+  test:
+    name: Test the script
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - run: python3 -m unittest discover .github/scripts
