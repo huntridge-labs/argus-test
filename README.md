@@ -3,7 +3,7 @@
 [![Argus Test Suite](https://github.com/huntridge-labs/argus-test/actions/workflows/test-suite.yml/badge.svg)](https://github.com/huntridge-labs/argus-test/actions/workflows/test-suite.yml)
 [![Release check](https://github.com/huntridge-labs/argus-test/actions/workflows/release-check.yml/badge.svg)](https://github.com/huntridge-labs/argus-test/actions/workflows/release-check.yml)
 
-This repo uses [Argus](https://github.com/huntridge-labs/argus) the way an outside user does, every day. It finds the breaks Argus can't see from inside its own repo. When a check fails, it opens an issue here. The issue closes when the check passes again.
+This repo uses [Argus](https://github.com/huntridge-labs/argus) the way an outside user does, every day. It finds the breaks Argus can't see from inside its own repo. When a check fails, it opens an issue here. The issue closes after the next daily run that passes.
 
 ## What it checks
 
@@ -11,7 +11,7 @@ This repo uses [Argus](https://github.com/huntridge-labs/argus) the way an outsi
 |---|---|
 | [Release check](tests/release/README.md) | Installs the newest Argus from PyPI, follows the Argus README, and checks what a new user would see. |
 | [Hardening workflow](.github/workflows/test-suite.yml) | Runs start to finish. Trivy and Checkov both find a planted open door. |
-| [Container workflow](.github/workflows/test-suite.yml) | Builds and scans two images, finds old packages, and reports the right numbers. |
+| [Container workflow](.github/workflows/test-suite.yml) | Builds and scans two images, and finds old packages. |
 | [Bandit and Gitleaks actions](.github/workflows/test-suite.yml) | Each finds a planted problem and blocks the job. |
 | [OpenGrep action](.github/workflows/test-suite.yml) | Finds a planted bug. |
 
@@ -34,4 +34,4 @@ GitHub stops daily runs after 60 days with no activity in the repo. If the last 
 
 ## Add a check
 
-Put the planted problem in `tests/outside`, then add a job to [test-suite.yml](.github/workflows/test-suite.yml). `tests/outside/found.sh` checks that Argus reported the file you planted.
+Put the planted problem in `tests/outside`, then add a job to [test-suite.yml](.github/workflows/test-suite.yml). `tests/outside/found.sh` checks that Argus reported the problem you planted.

@@ -23,8 +23,9 @@ concurrency:
   group: test-suite-${{ github.ref }}
   cancel-in-progress: true
 
-# Argus is called at @main and not at a commit, because the newest Argus is what
-# this tests. Everything else is pinned.
+# Argus is called at @main and not at a commit, so this always tests today's Argus.
+# The actions run the code on main. The shared workflows install the last release.
+# Everything else is pinned.
 jobs:
   # --- Shared workflows ------------------------------------------------------
 
@@ -62,9 +63,9 @@ jobs:
           pattern: '{trivy-iac,checkov}-reports'
           path: reports
       - name: Trivy found it
-        run: tests/outside/found.sh main.tf reports/trivy-iac-reports/*/argus-results.json
+        run: tests/outside/found.sh AWS-0107 main.tf reports/trivy-iac-reports/*/argus-results.json
       - name: Checkov found it
-        run: tests/outside/found.sh main.tf reports/checkov-reports/*/argus-results.json
+        run: tests/outside/found.sh CKV_AWS_24 main.tf reports/checkov-reports/*/argus-results.json
 
   # Call this one only once per run. It adds up the counts of every container
   # scan in the run, so a second call would mix the numbers.
@@ -119,7 +120,7 @@ jobs:
           fail_on_severity: high
           post_pr_comment: 'false'
       - name: It found the bug
-        run: tests/outside/found.sh app.py bandit-reports/argus-results.json
+        run: tests/outside/found.sh B602 app.py bandit-reports/argus-results.json
       - name: It blocked the job
         env:
           OUTCOME: ${{ steps.scan.outcome }}
@@ -149,7 +150,7 @@ jobs:
           fail_on_severity: high
           post_pr_comment: 'false'
       - name: It found the token
-        run: tests/outside/found.sh settings.py gitleaks-reports/argus-results.json
+        run: tests/outside/found.sh github-pat settings.py gitleaks-reports/argus-results.json
       - name: It blocked the job
         env:
           OUTCOME: ${{ steps.scan.outcome }}
@@ -167,4 +168,4 @@ jobs:
         with:
           paths: tests/outside/app
       - name: It found the bug
-        run: tests/outside/found.sh app.py opengrep-reports/argus-results.json
+        run: tests/outside/found.sh subprocess app.py opengrep-reports/argus-results.json
