@@ -10,9 +10,9 @@ import subprocess
 ASSIGNEE = "eFAILution"  # New issues go to this GitHub login, so GitHub notifies them.
 SHOWN = 10
 FAILED = {"failure", "timed_out", "startup_failure"}
-HELP = {
-    "Release check": "What to do next: "
-    "[When it goes red](https://github.com/{repo}/blob/main/tests/release/README.md#when-it-goes-red).",
+GUIDES = {
+    "Argus Test Suite": "README.md#when-a-check-goes-red",
+    "Release check": "tests/release/README.md#when-it-goes-red",
 }
 
 
@@ -53,8 +53,8 @@ def write_body(repo, workflow, run_url, date, jobs):
             lines += [f"- and {len(failed) - SHOWN} more"]
     else:
         lines += ["No job reported a failure, so the run may not have started."]
-    if workflow in HELP:
-        lines += ["", HELP[workflow].format(repo=repo)]
+    if workflow in GUIDES:
+        lines += ["", f"[What to do next](https://github.com/{repo}/blob/main/{GUIDES[workflow]})"]
     lines += ["", "This issue updates after each automatic run and closes itself when one passes.", "", marker(workflow)]
     return "\n".join(lines)
 

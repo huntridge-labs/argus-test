@@ -1,5 +1,0 @@
-containers:
-  - name: alpine-test
-    image: alpine:3.18
-    scanners: [trivy, grype]
-    fail_on_severity: none
